@@ -54,6 +54,7 @@
 #include "util.h"
 
 #include <fast/Fast3dGui.h>
+#include "Enhancements/Graphics/Shaders/ShaderGui.h"
 #include <fast/debug/GfxDebugger.h>
 
 #if not defined(__SWITCH__) && not defined(__WIIU__)
@@ -305,8 +306,8 @@ OTRGlobals::OTRGlobals() {
 
     auto sohInputEditorWindow =
         std::make_shared<SohInputEditorWindow>(CVAR_WINDOW("ControllerConfiguration"), "Configure Controller");
-    sohFast3dWindow =
-        std::make_shared<Fast::Fast3dWindow>(std::vector<std::shared_ptr<Ship::GuiWindow>>({ sohInputEditorWindow }));
+    sohFast3dWindow = std::make_shared<Fast::Fast3dWindow>(std::static_pointer_cast<Ship::Gui>(
+        std::make_shared<ShaderGui>(std::vector<std::shared_ptr<Ship::GuiWindow>>({ sohInputEditorWindow }))));
     context->InitWindow(sohFast3dWindow);
 
     SohGui::SetupMenu();
