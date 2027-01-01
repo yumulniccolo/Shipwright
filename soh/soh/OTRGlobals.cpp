@@ -272,7 +272,7 @@ typedef struct {
 
 std::shared_ptr<Fast::Fast3dWindow> sohFast3dWindow;
 static OTRVersion DetectOTRVersion(std::string path, bool isMq);
-static bool VerifyArchiveVersion(OTRVersion version);
+static bool IsRomArchiveOutdated(const std::string& fileName);
 std::string portArchivePath = "";
 static bool sohArchiveVersionMatch = false;
 
@@ -396,14 +396,18 @@ namespace SohGui {
 extern std::shared_ptr<SohGui::SohMenu> mSohMenu;
 }
 
-static bool RemoveArchiveAcrossAppDirs(const std::string& fileName) {
+static bool BackUpArchiveAcrossAppDirs(const std::string& fileName) {
     for (const std::string& path : { Ship::Context::GetPathRelativeToAppDirectory(fileName, appShortName),
                                      Ship::Context::GetPathRelativeToAppBundle(fileName), "./" + fileName }) {
         std::error_code err;
-        if (std::filesystem::remove(path, err)) {
-            SPDLOG_INFO("Removed outdated archive {}", path);
-        } else if (err) {
-            SPDLOG_ERROR("Failed to remove outdated archive {}: {}", path, err.message());
+        if (!std::filesystem::exists(path, err)) {
+            continue;
+        }
+        std::filesystem::rename(path, path + ".bak", err);
+        if (err) {
+            SPDLOG_ERROR("Failed to rename outdated archive {}: {}", path, err.message());
+        } else {
+            SPDLOG_INFO("Renamed outdated archive {} to {}.bak", path, path);
         }
     }
     return !std::filesystem::exists(Ship::Context::LocateFileAcrossAppDirs(fileName, appShortName));
@@ -416,10 +420,7 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     auto wnd = std::dynamic_pointer_cast<Fast::Fast3dWindow>(OTRGlobals::Instance->context->GetWindow());
     auto gui = wnd->GetGui();
 
-    OTRVersion vanillaVersion = DetectOTRVersion("oot.o2r", false);
-    OTRVersion mqVersion = DetectOTRVersion("oot-mq.o2r", true);
-
-    bool shouldRegen = VerifyArchiveVersion(vanillaVersion) || VerifyArchiveVersion(mqVersion);
+    const bool shouldRegen = IsRomArchiveOutdated("oot.o2r") || IsRomArchiveOutdated("oot-mq.o2r");
 
     std::filesystem::path ownPath;
     std::vector<std::string> args;
@@ -463,16 +464,15 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                               "re-extract them from the download or.\n\nExiting...",
                               "OK", "", [&]() { exit(1); });
     } else if (shouldRegen) {
-        if (RemoveArchiveAcrossAppDirs("oot.o2r") && RemoveArchiveAcrossAppDirs("oot-mq.o2r")) {
-            SohGui::RegisterPopup(
-                "Outdated ROM Archives",
-                "Your oot.o2r or oot-mq.o2r were created with incompatible versions of SoH.\nYou will "
-                "now be redirected to re-extract them.");
+        if (BackUpArchiveAcrossAppDirs("oot.o2r") && BackUpArchiveAcrossAppDirs("oot-mq.o2r")) {
+            SohGui::RegisterPopup("Outdated ROM Archives",
+                                  "Your oot.o2r or oot-mq.o2r were created with incompatible versions of SoH.\nThey "
+                                  "were renamed to .bak, and you will now be redirected to re-extract them.");
         } else {
             SohGui::RegisterPopup(
                 "Outdated ROM Archives",
                 "Your oot.o2r or oot-mq.o2r were created with incompatible\nversions of SoH, but they"
-                "could not be removed\nautomatically. Please delete them now and re-launch.\nExiting...",
+                "could not be renamed\nautomatically. Please delete them now and re-launch.\nExiting...",
                 "OK", "", [&]() { exit(1); });
         }
     }
@@ -1506,8 +1506,41 @@ extern "C" void Messagebox_ShowErrorBox(char* title, char* body) {
     Extractor::ShowErrorBox(title, body);
 }
 
-bool VerifyArchiveVersion(OTRVersion version) {
-    return version.major != INT16_MAX && version.major != gBuildVersionMajor;
+static std::string ReadAssetsHashFromOTR(const std::string& otrPath) {
+    auto archive = std::make_shared<Ship::O2rArchive>(otrPath);
+    if (!archive->Open()) {
+        return "";
+    }
+
+    const auto file = archive->LoadFile("assetsHash");
+    if (file == nullptr || !file->IsLoaded) {
+        return "";
+    }
+    return std::string(file->Buffer->begin(), file->Buffer->end());
+}
+
+bool IsRomArchiveOutdated(const std::string& fileName) {
+    const std::string otrPath = Ship::Context::LocateFileAcrossAppDirs(fileName, appShortName);
+    if (!std::filesystem::exists(otrPath)) {
+        return false;
+    }
+
+    if (ReadPortVersionFromOTR(otrPath).major != gBuildVersionMajor) {
+        return true;
+    }
+
+    // Builds made outside of a git checkout have no hash to compare against
+    const std::string expectedHash = gGitAssetsHash;
+    if (expectedHash.empty()) {
+        return false;
+    }
+
+    const std::string archiveHash = ReadAssetsHashFromOTR(otrPath);
+    if (archiveHash != expectedHash) {
+        SPDLOG_WARN("{} has assets hash \"{}\", expected \"{}\"", otrPath, archiveHash, expectedHash);
+        return true;
+    }
+    return false;
 }
 
 #ifdef __linux__

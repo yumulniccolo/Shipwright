@@ -20,7 +20,9 @@
 namespace fs = std::filesystem;
 
 static void Usage(const char* argv0) {
-    fprintf(stderr, "usage: %s --src <asset yml dir> --dest <output dir> --version <M.m.p> <rom|dir> [rom|dir...]\n",
+    fprintf(stderr,
+            "usage: %s --src <asset yml dir> --dest <output dir> --version <M.m.p> [--assets-hash <hash>] <rom|dir> "
+            "[rom|dir...]\n",
             argv0);
 }
 
@@ -66,7 +68,7 @@ static std::vector<uint8_t> ReadRom(const std::string& path) {
 }
 
 int main(int argc, char** argv) {
-    std::string src, dest, version;
+    std::string src, dest, version, assetsHash;
     std::vector<std::string> romArgs;
 
     for (int i = 1; i < argc; i++) {
@@ -85,6 +87,8 @@ int main(int argc, char** argv) {
             dest = next("--dest");
         } else if (arg == "--version") {
             version = next("--version");
+        } else if (arg == "--assets-hash") {
+            assetsHash = next("--assets-hash");
         } else if (!arg.empty() && arg[0] == '-') {
             fprintf(stderr, "unknown option: %s\n", arg.c_str());
             Usage(argv[0]);
@@ -111,7 +115,7 @@ int main(int argc, char** argv) {
 
     for (const auto& rom : roms) {
         // A fresh extraction per ROM; torch names the archive from config.yml.
-        const std::string archive = SohTorch::Extract(ReadRom(rom), src, dest, version, nullptr);
+        const std::string archive = SohTorch::Extract(ReadRom(rom), src, dest, version, assetsHash, nullptr);
         if (archive.empty()) {
             fprintf(stderr, "failed to extract %s\n", rom.c_str());
             return 1;

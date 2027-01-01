@@ -672,7 +672,8 @@ bool Extractor::CallTorch(std::string installPath, std::string exportdir, std::a
     }
 
     // config.yml decides whether this is oot.o2r or oot-mq.o2r.
-    std::string archiveName = SohTorch::Extract(std::move(mRomData), srcDir, tempdir, portVersion, extractCount);
+    std::string archiveName =
+        SohTorch::Extract(std::move(mRomData), srcDir, tempdir, portVersion, gGitAssetsHash, extractCount);
     bool success = !archiveName.empty();
 
     std::error_code ec;

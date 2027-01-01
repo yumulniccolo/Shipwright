@@ -52,6 +52,7 @@ extern "C"
 	extern const char gGitBranch[];
 	extern const char gGitCommitHash[];
 	extern u8 gGitCommitTag[];
+	extern const char gGitAssetsHash[];
 	extern u8 gBuildTeam[];
 	extern u8 gBuildDate[];
 	extern u8 gBuildMakeOption[];

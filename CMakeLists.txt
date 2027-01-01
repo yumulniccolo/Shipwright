@@ -76,6 +76,30 @@ endif()
 
 set(CMAKE_PROJECT_GIT_COMMIT_TAG "${GIT_COMMIT_TAG}" CACHE STRING "Git commit tag" FORCE)
 
+# Identifies the asset definitions, so rom archives extracted from different ones can be detected.
+execute_process(
+    COMMAND git rev-parse --verify --quiet HEAD:./soh/assets/yml
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    OUTPUT_VARIABLE GIT_ASSETS_HASH
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+)
+
+set(CMAKE_PROJECT_GIT_ASSETS_HASH "${GIT_ASSETS_HASH}" CACHE STRING "Git tree hash of the asset ymls" FORCE)
+
+# Reconfigure when HEAD moves, otherwise an incremental build keeps the old hash.
+execute_process(
+    COMMAND git rev-parse --git-path logs/HEAD
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    OUTPUT_VARIABLE GIT_HEAD_LOG
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+)
+get_filename_component(GIT_HEAD_LOG "${GIT_HEAD_LOG}" ABSOLUTE BASE_DIR ${CMAKE_SOURCE_DIR})
+if(EXISTS "${GIT_HEAD_LOG}" AND NOT IS_DIRECTORY "${GIT_HEAD_LOG}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${GIT_HEAD_LOG}")
+endif()
+
 set_property(DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT soh)
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/MP>)
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
@@ -360,6 +384,7 @@ add_custom_target(
             --src ${CMAKE_CURRENT_SOURCE_DIR}/soh/assets/yml
             --dest ${CMAKE_BINARY_DIR}/soh
             --version ${CMAKE_PROJECT_VERSION}
+            --assets-hash "${CMAKE_PROJECT_GIT_ASSETS_HASH}"
             ${SOH_ROM_PATH}
     # torch caches extraction state next to the archive; drop it so the game's directory stays clean
     COMMAND ${CMAKE_COMMAND} -E rm -f ${CMAKE_BINARY_DIR}/soh/torch.hash.yml

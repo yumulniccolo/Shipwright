@@ -33,7 +33,7 @@ size_t CountAssetFiles(const std::string& ymlDir) {
 }
 
 std::string Extract(std::vector<uint8_t> rom, const std::string& srcDir, const std::string& destDir,
-                    const std::string& portVersion, std::atomic<size_t>* progress) {
+                    const std::string& portVersion, const std::string& assetsHash, std::atomic<size_t>* progress) {
     std::string archiveName;
 
     try {
@@ -41,6 +41,7 @@ std::string Extract(std::vector<uint8_t> rom, const std::string& srcDir, const s
         auto companion = std::make_unique<Companion>(std::move(rom), ArchiveType::O2R, false, srcDir, destDir);
         Companion::Instance = companion.get();
         companion->SetVersion(portVersion);
+        companion->RegisterArchiveFile("assetsHash", std::vector<char>(assetsHash.begin(), assetsHash.end()));
         companion->SetPhaseCallback([progress](int) {
             if (progress != nullptr) {
                 (*progress)++;
